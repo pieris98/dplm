@@ -182,6 +182,21 @@ The full 4-arm eval (250 seqs/arm, 32 held-out labels × 8) ran locally on the
 - ours_null behaves as a proper negative control: IPR F1 ≈ 0, MRR ≈ chance —
   the steering is condition-driven, not an arm artifact.
 
+## 5c. Related work found this week: MAGNETON (substructure-aware encoding)
+
+[Calef et al., ICLR 2026 (Zitnik Lab)](https://arxiv.org/abs/2512.18114):
+**substructure-tuning** — supervised fine-tuning that teaches pretrained
+protein *encoders* (ESM2/SaProt/ProSST/ESM-C) to recognize InterPro
+substructures (domains, sites, superfamilies, with [start, end] spans) from
+residue embeddings. Recognition-side, not generative — but directly
+relevant in three ways: (1) their released **530K-protein span dataset**
+could supplement our span-gated training data; (2) their pooled-embedding
+classifier recipe is a **position-aware scorer** for our generations (does
+the output contain the annotated domain at the annotated span?); (3) their
+result that substructure supervision improves function tasks (EC/GO:MF) is
+independent motivation for our conditioning direction. Full comparison:
+[plans/related_work_magneton.md](../plans/related_work_magneton.md).
+
 ## 6. Immediate next steps
 
 1. **Eval on the 42K ckpt** (local 3090, ~2–3 h, commands ready): the first
