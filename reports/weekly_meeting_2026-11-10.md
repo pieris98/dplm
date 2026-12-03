@@ -117,6 +117,48 @@ sensor's first live readings are the §3 decomposition above.
   campaign without a single NCCL flake — the Socket fragility that ended the
   Karolina leg at 42K is a Karolina-container issue.
 
+## 5b. New result: the track-asymmetry probe (why labels help structure but not residue identity)
+
+**The experiment.** Real two-track training batches (structure codes + amino-acid
+sequence from the training split) are noised by masking a fixed 40% of positions in
+**both tracks simultaneously** — the same noised input is then scored by per-track
+diffusion cross-entropy under three model states on identical inputs: the **frozen
+vanilla base** (no adapters), the 42K-step conditional model with each protein's
+**real GO/IPR labels**, and the same model with the **learned null label**. A fourth
+pass swaps in *another protein's* labels to measure label-specific sensitivity:
+|Δlogits| and argmax flips separately on struct-token positions vs amino-acid
+positions. Everything is seed-matched, so only the model state (or the condition)
+varies.
+
+**Results (4 batches × 8 proteins, 40% noise):**
+
+| Track | vanilla CE | +real labels | +null label | real−null (condition effect) |
+|---|---|---|---|---|
+| **struct** | 4.730 | 4.694 | 4.735 | **−0.041** |
+| **aatype** | 1.685 | 1.661 | 1.679 | **−0.017** |
+
+- The condition effect is **2.4× larger on the struct track** than on the
+  aatype track.
+- **Label-swap sensitivity**: swapping in another protein's labels shifts
+  struct-position logits 1.3× more than aa-position logits (mean |Δ| 0.345
+  vs 0.268) and flips **3.4× more struct argmaxes** (254 vs 75 per batch).
+- **Gradient attribution** (aatype-only vs struct-only backward through the
+  adapters): the two per-layer gradient profiles are **near-collinear
+  (cosine 0.998)** — the adapters have ONE shared condition-response
+  direction; struct-track gradients are consistently 1.4–1.7× larger
+  layer-wise.
+
+**Interpretation.** Three independent measurements — loss decomposition,
+swap sensitivity, gradient direction — agree: the conditioning signal
+reaches and benefits **structure-token prediction** substantially more than
+amino-acid-identity prediction. Mechanistically this is expected for the
+current architecture: the condition enters as **one global label vector,
+broadcast identically to every layer and every position** — a protein-level
+"which fold/domain family" signal that structure-token predictions can
+exploit, but which carries no positional information for residue identity.
+The aatype-Δ ≈ 0 reading is the measurable footprint of that limitation, and
+it directly motivates the position-aware conditioning ablation below.
+
 ## 6. Immediate next steps
 
 1. **Eval on the 42K ckpt** (local 3090, ~2–3 h, commands ready): the first
