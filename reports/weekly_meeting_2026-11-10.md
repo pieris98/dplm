@@ -159,6 +159,29 @@ exploit, but which carries no positional information for residue identity.
 The aatype-Δ ≈ 0 reading is the measurable footprint of that limitation, and
 it directly motivates the position-aware conditioning ablation below.
 
+## 5b-2. First valid function-recovery eval on the 42K checkpoint (local, IPS scored)
+
+The full 4-arm eval (250 seqs/arm, 32 held-out labels × 8) ran locally on the
+3090 with the corrected 42K checkpoint. IPS-scored results (GO/DeepGO pending
+— the 16 GB data restore from Karolina is still transferring):
+
+| Metric | ours_cond (42K) | ours_null | vanilla | real | broken campaign (42K-era) |
+|---|---|---|---|---|---|
+| **IPR F1 micro** | **0.512** | 0.006 | 0.004 | 0.978 | 0.000 |
+| **MRR** | **0.325** | 0.084 | 0.075 | 0.810 | 0.105 |
+| **per-family MMD Δ** | **+0.090** | +0.002 | −0.001 | +0.801 | +0.005 |
+| mmd linear vs real | 0.241 | 0.154 | 0.152 | 0 | 0.85–0.90 |
+
+- **IPR F1 0.512 vs the real-protein ceiling 0.978** — the conditional model
+  recovers half the achievable InterPro annotation on held-out proteins.
+  Every broken-campaign number was 0.000.
+- **MRR 0.325** — 3× the broken campaign's 0.105 and 4× vanilla (0.075);
+  per-family steering Δ +0.090 vs vanilla −0.001.
+- **Realism cost is modest**: k-mer MMD vs real 0.241 (vanilla 0.152, broken
+  0.85–0.90). The adapters cost some realism and buy a lot of function.
+- ours_null behaves as a proper negative control: IPR F1 ≈ 0, MRR ≈ chance —
+  the steering is condition-driven, not an arm artifact.
+
 ## 6. Immediate next steps
 
 1. **Eval on the 42K ckpt** (local 3090, ~2–3 h, commands ready): the first
