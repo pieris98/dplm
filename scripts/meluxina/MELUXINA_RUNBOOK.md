@@ -28,16 +28,21 @@ and nothing else — the SIF, repo, and asset layout steps below are unchanged.
 
 1. The sbatch headers already carry the new account (`p201437`, updated
    2026-11-09 in this repo — `git pull` to get it).
-2. **Transfers into the new project** (from the LOCAL workstation — these are
-   local-only assets; Karolina copies were deleted/are redundant):
+2. **Transfers into the new project** — MINIMAL with the `-eval` image
+   (obonet, go.obo, and the cfpgen_eval split are baked into
+   `pieris98/dplm:cu121-torch220-cond-eval`): only the DeepGO data, the ESM
+   cache, and the 42K ckpt are needed.
    ```bash
-   # eval data + mappings (small):
-   rsync -av eval/cfpgen_eval/ meluxina:<NEW_PROJECT>/dplm-repo/eval/cfpgen_eval/
-   rsync -av eval/go.obo meluxina:<NEW_PROJECT>/dplm-repo/eval/go.obo
+   # DeepGO-SE data (16 GB): download DIRECTLY on the Meluxina login
+   # (bio2vec is reachable; no Karolina relay needed):
+   wget -c -O $PROJECT/dplm-repo/eval/deepgo2/data.tar.gz \
+     "https://bio2vec.net/data/deepgo/deepgo2/data.tar.gz" \
+     && mkdir -p $PROJECT/dplm-repo/eval/deepgo2 \
+     && tar -xzf $PROJECT/dplm-repo/eval/deepgo2/data.tar.gz -C $PROJECT/dplm-repo/eval/deepgo2
+
+   # ESM-2 3B cache (5.7 GB, from the local workstation):
    rsync -av ~/.cache/esm_torch_hub meluxina:<NEW_PROJECT>/dplm-repo/eval/esm_torch_hub/
-   # DeepGO-SE data (16 GB — the only copy lives on KAROLINA, relay via local):
-   rsync -av --progress karolina:/scratch/project/eu-26-85/dplm-repo/eval/deepgo2/ eval/deepgo2/
-   rsync -av --progress eval/deepgo2/ meluxina:<NEW_PROJECT>/dplm-repo/eval/deepgo2/
+
    # the 42K checkpoint from Karolina (2.9 GB — relay via local):
    rsync -av --progress karolina:/scratch/project/eu-26-85/dplm-logs/cond_dplm2_650m_cfpgen_meluxina/checkpoints/step_41999.0-loss_0.67.ckpt eval_ckpts/
    rsync -av --progress eval_ckpts/step_41999.0-loss_0.67.ckpt meluxina:<NEW_PROJECT>/dplm-logs/cond_dplm2_650m_cfpgen_meluxina/checkpoints/
