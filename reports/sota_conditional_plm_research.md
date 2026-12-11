@@ -28,13 +28,15 @@ Below are **six distinct paradigms** from 2023–2026 SOTA literature, ordered b
 ### Paradigm A: Modality-Composable Adapters, Learnable Queries & Cross-Attention on Frozen PLMs
 *(Closest direct competitors to the parallel-adapter thesis)*
 
-#### 1. **MMCP-GEN** *(CVF / OpenReview 2025–2026)* — Multi-Modal, Multi-Condition Protein Sequence Generation
-- **Backbone:** Discrete Diffusion Protein Language Model (benchmarked directly against **DPLM** and **ESM3**).
-- **Conditioning Mechanism:** Explicitly designed to overcome rigid, isolated encoders and backbone retraining when adding new modalities (3D structure, small-molecule ligands, natural-language text, functional annotations):
-  - **MMCP-LQ (Learnable Queries):** Uses Q-Former/Perceiver-style learnable query tokens to project arbitrary external conditioning modalities into a unified, fixed-length conditioning sequence—allowing new modalities to be plugged in with minimal tuning and **zero backbone retraining**.
-  - **MMCP-IH (Modality-Indicator Heads):** Specialized routing/indicator heads that disentangle heterogeneous modalities so they compose cleanly rather than interfering in a single shared projection.
-  - **MMCP-GS (Joint Generation-and-Scoring):** A bidirectional optimization strategy that unifies sequence generation with structural scoring so sequence recovery remains aligned with structural fidelity.
-- **Why it matters:** MMCP-GEN is the **closest SOTA competitor** in the discrete-diffusion PLM space. Unlike uniform vector broadcast, **learnable queries + cross-attention** let *each residue position attend selectively* to different functional conditions (e.g., domain A at residues 20–120, domain B at 150–240), directly addressing the granularity asymmetry.
+#### 1. **MMCP-GEN** *(An, Lin, Tan, Wang — CVPR 2026, pp. 15762–15772)* — Multi-Modal, Multi-Condition Protein Sequence Generation
+- **Backbone:** Frozen **DPLM-1 (`DPLM-650M`)** — sequence-only discrete diffusion (does **not** build on or benchmark against DPLM-2, and cannot co-generate 3D structures).
+- **Conditioning Mechanism:** Explicitly designed to overcome rigid, isolated encoders and backbone retraining when adding new modalities (3D structure via GVP-Transformer, ligands via SchNet, GO/IPR/EC + free text via frozen ProtBERT):
+  - **MMCP-LQ (Learnable Queries):** Uses Q-Former/Perceiver-style learnable query tokens ($K_s = K_m = 4$) to project arbitrary external conditioning modalities into a unified, fixed-length conditioning sequence—allowing new modalities to be plugged in with minimal tuning and **zero backbone retraining**.
+  - **MMCP-IH (Modality-Indicator Heads):** Prepends a trainable modality-indicator token $t^{(m)}$ to each modality stream so heterogeneous modalities compose without semantic confusion.
+  - **Upper-Layer Cross-Attention Placement:** Inserts lightweight cross-attention adapters **only in the last third of the stack (layers 24, 28, 33 of 33)**, preserving early evolutionary representations (`MMD 0.038–0.080`).
+  - **MMCP-GS (Joint Generation-and-Scoring):** Adds a sequence–structure InfoNCE alignment loss ($\lambda = 0.3$) on top of diffusion CE.
+- **Verified Benchmarks (127,342 proteins):** Table 1 IPR recovery: `0.913` mic. F1 / `0.861` mac. F1 / `0.492` MRR (`w/ IPR` only) and `0.985` / `0.977` / `0.661` (`w/ ALL` incl. 3D structure + ligand + text). Table 2 Functional Inverse Folding: `78.66%` AAR / `0.912` scTM / `86.88` pLDDT (vs CFP-Gen `77.01%` / `0.887` and DPLM-1 `67.24%` / `0.876`).
+- **Why it matters & how we can beat it:** See [plans/incremental_extensions_plan.md](../plans/incremental_extensions_plan.md) for the exact gap analysis and 3-prong strategy (replacing ProtBERT-on-English with a true biomedical text encoder, adding span-localized InterPro conditioning, exploiting DPLM-2's native 200K-structure LFQ prior for Table 2, and owning joint seq+struct co-generation which MMCP-GEN cannot run).
 
 #### 2. **proseLM** *(Profluent, 2025)* — Per-Layer Continuous Structural Adapters on Frozen PLMs
 - **Backbone:** Frozen autoregressive PLM (ProGen2 family).
