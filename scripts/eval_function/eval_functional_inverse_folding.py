@@ -49,7 +49,9 @@ from byprot.eval.function import sanitize_sequence  # noqa: E402
 from byprot.models.dplm2.conditioning.predmem_sampler import (  # noqa: E402
     predmem_generate,
 )
-from generate_conditional_dplm2 import load_conditional_model  # noqa: E402
+from byprot.models.dplm2.dplm2_conditional_ext import (  # noqa: E402
+    load_any_conditional_model,
+)
 
 
 def compute_aar(pred: str, ref: str) -> float:
@@ -262,7 +264,7 @@ def main():
             }
         )
 
-    model = load_conditional_model(args.ckpt, device)
+    model = load_any_conditional_model(args.ckpt, device)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 

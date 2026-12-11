@@ -29,11 +29,26 @@ directly to ``model.generate(...)``.
 
 from __future__ import annotations
 
-from typing import Dict, Optional
+from typing import Dict, List, Optional, Sequence
 
 import torch
 
 from byprot.models.dplm2.conditioning.predmem_sampler import predmem_generate
+
+
+def _resolve_lengths(
+    seq_len: int,
+    batch_size: int,
+    seq_lens: Optional[Sequence[int]] = None,
+) -> List[int]:
+    if seq_lens is not None:
+        lengths = [int(x) for x in seq_lens]
+        if len(lengths) != batch_size:
+            raise ValueError(
+                f"len(seq_lens)={len(lengths)} does not match batch_size={batch_size}"
+            )
+        return lengths
+    return [int(seq_len)] * batch_size
 
 
 def build_struct_init(
@@ -41,17 +56,18 @@ def build_struct_init(
     tokenizer,
     batch_size: int,
     device: torch.device | str,
+    seq_lens: Optional[Sequence[int]] = None,
 ) -> torch.Tensor:
-    """Build all-mask structure-track prompt ``[B, L+2]``."""
-    # Mirrors generate_dplm2.py:165 (initialize_output_tokens fills struct
-    # non-special positions with model.struct_mask_id).
-    struct_str = (
+    """Build all-mask structure-track prompt ``[B, max_L+2]`` (padded if variable)."""
+    lengths = _resolve_lengths(seq_len, batch_size, seq_lens)
+    struct_strs = [
         tokenizer.struct_cls_token
-        + tokenizer.all_tokens[50] * seq_len
+        + tokenizer.all_tokens[50] * L
         + tokenizer.struct_eos_token
-    )
+        for L in lengths
+    ]
     tokens = tokenizer.batch_encode_plus(
-        [struct_str] * batch_size,
+        struct_strs,
         add_special_tokens=False,
         padding=True,
         return_tensors="pt",
@@ -64,15 +80,18 @@ def build_aa_init(
     tokenizer,
     batch_size: int,
     device: torch.device | str,
+    seq_lens: Optional[Sequence[int]] = None,
 ) -> torch.Tensor:
-    """Build all-mask amino-acid-track prompt ``[B, L+2]``."""
-    aa_str = (
+    """Build all-mask amino-acid-track prompt ``[B, max_L+2]`` (padded if variable)."""
+    lengths = _resolve_lengths(seq_len, batch_size, seq_lens)
+    aa_strs = [
         tokenizer.aa_cls_token
-        + tokenizer.aa_mask_token * seq_len
+        + tokenizer.aa_mask_token * L
         + tokenizer.aa_eos_token
-    )
+        for L in lengths
+    ]
     tokens = tokenizer.batch_encode_plus(
-        [aa_str] * batch_size,
+        aa_strs,
         add_special_tokens=False,
         padding=True,
         return_tensors="pt",
@@ -85,10 +104,11 @@ def build_cogen_init(
     tokenizer,
     batch_size: int,
     device: torch.device | str,
+    seq_lens: Optional[Sequence[int]] = None,
 ) -> torch.Tensor:
-    """Build paired ``[struct | aa]`` all-mask prompt ``[B, 2*(L+2)]``."""
-    struct_tokens = build_struct_init(seq_len, tokenizer, batch_size, device)
-    aa_tokens = build_aa_init(seq_len, tokenizer, batch_size, device)
+    """Build paired ``[struct | aa]`` all-mask prompt ``[B, 2*(max_L+2)]``."""
+    struct_tokens = build_struct_init(seq_len, tokenizer, batch_size, device, seq_lens=seq_lens)
+    aa_tokens = build_aa_init(seq_len, tokenizer, batch_size, device, seq_lens=seq_lens)
     return torch.concat([struct_tokens, aa_tokens], dim=1)
 
 
@@ -163,6 +183,7 @@ def two_stage_generate(
     seq_len: int,
     batch_size: int,
     conditions: Optional[Dict[str, torch.Tensor]] = None,
+    seq_lens: Optional[Sequence[int]] = None,
     stage1_mode: str = "backbone",
     stage1_max_iter: Optional[int] = None,
     stage2_max_iter: Optional[int] = None,
@@ -228,14 +249,19 @@ def two_stage_generate(
 
     device = model.device
     tokenizer = model.tokenizer
-    s1_iter = stage1_max_iter or seq_len
-    s2_iter = stage2_max_iter or seq_len
+    eff_len = max(seq_lens) if seq_lens is not None else seq_len
+    s1_iter = stage1_max_iter or eff_len
+    s2_iter = stage2_max_iter or eff_len
 
     # ---- Stage 1: Function -> Structure tokens ----
     if stage1_mode == "backbone":
-        s1_init = build_struct_init(seq_len, tokenizer, batch_size, device)
+        s1_init = build_struct_init(
+            seq_len, tokenizer, batch_size, device, seq_lens=seq_lens
+        )
     else:
-        s1_init = build_cogen_init(seq_len, tokenizer, batch_size, device)
+        s1_init = build_cogen_init(
+            seq_len, tokenizer, batch_size, device, seq_lens=seq_lens
+        )
 
     s1_out = _run_single_stage(
         model=model,
@@ -262,7 +288,7 @@ def two_stage_generate(
         struct_tokens, _ = s1_out["output_tokens"].chunk(2, dim=1)
 
     # ---- Stage 2: Structure [+ Function] -> AA sequence (Inverse Folding) ----
-    aa_init = build_aa_init(seq_len, tokenizer, batch_size, device)
+    aa_init = build_aa_init(seq_len, tokenizer, batch_size, device, seq_lens=seq_lens)
     s2_input = torch.concat([struct_tokens, aa_init], dim=1)
     type_ids = model.get_modality_type(s2_input)
     # Lock the entire structure track; only AA non-special positions are denoised.

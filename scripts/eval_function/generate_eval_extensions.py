@@ -71,7 +71,9 @@ from byprot.models.dplm2.conditioning.two_stage_decoder import (  # noqa: E402
     build_cogen_init,
     two_stage_generate,
 )
-from generate_conditional_dplm2 import load_conditional_model  # noqa: E402
+from byprot.models.dplm2.dplm2_conditional_ext import (  # noqa: E402
+    load_any_conditional_model,
+)
 from generate_eval_set import (  # noqa: E402
     build_conditions,
     decode_seqs,
@@ -121,6 +123,9 @@ def build_default_arm_name(args: argparse.Namespace) -> str:
         if args.predmem_schedule != "constant":
             parts.append(args.predmem_schedule)
 
+    if getattr(args, "match_real_len", False):
+        parts.append("lenmatch")
+
     return "_".join(parts)
 
 
@@ -165,15 +170,23 @@ def generate_extension_batch(
         else torch.cpu.amp.autocast(enabled=False)
     )
 
+    seq_lens = (
+        [min(len(e["sequence"]), args.max_real_len) for e in entries]
+        if getattr(args, "match_real_len", False)
+        else None
+    )
+    eff_len = max(seq_lens) if seq_lens is not None else args.seq_len
+
     with torch.inference_mode(), autocast_ctx:
         if args.mode == "two_stage":
-            s1_iter = args.stage1_max_iter or args.max_iter or args.seq_len
-            s2_iter = args.stage2_max_iter or args.max_iter or args.seq_len
+            s1_iter = args.stage1_max_iter or args.max_iter or eff_len
+            s2_iter = args.stage2_max_iter or args.max_iter or eff_len
             out = two_stage_generate(
                 model=model,
                 seq_len=args.seq_len,
                 batch_size=len(entries),
                 conditions=conditions,
+                seq_lens=seq_lens,
                 stage1_mode=args.stage1_mode,
                 stage1_max_iter=s1_iter,
                 stage2_max_iter=s2_iter,
@@ -199,11 +212,15 @@ def generate_extension_batch(
             struct_strs = decode_struct_tokens(out["struct_tokens"], tokenizer)
             return aa_seqs, struct_strs
 
-        max_iter = args.max_iter or args.seq_len
+        max_iter = args.max_iter or eff_len
         if args.mode == "cogen":
-            init_tokens = build_cogen_init(args.seq_len, tokenizer, len(entries), device)
+            init_tokens = build_cogen_init(
+                args.seq_len, tokenizer, len(entries), device, seq_lens=seq_lens
+            )
         elif args.mode == "sequence":
-            init_tokens = build_aa_init(args.seq_len, tokenizer, len(entries), device)
+            init_tokens = build_aa_init(
+                args.seq_len, tokenizer, len(entries), device, seq_lens=seq_lens
+            )
         else:
             raise ValueError(f"Unknown mode={args.mode!r}")
 
@@ -244,6 +261,12 @@ def main():
     ap.add_argument("--seqs-per-label", type=int, default=8)
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--len", type=int, default=256, dest="seq_len")
+    ap.add_argument(
+        "--match-real-len",
+        action="store_true",
+        help="Match each generated protein's length to its real prompt protein (CFP-Gen/MMCP-GEN protocol)",
+    )
+    ap.add_argument("--max-real-len", type=int, default=512)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="eval_runs/fn_eval_ext")
     ap.add_argument("--arm-name", default=None, help="Explicit output arm directory/manifest name")
@@ -321,10 +344,13 @@ def main():
                 continue
             seen_up.add(uid)
             flat.append((ltype, lab, e))
+    if args.match_real_len:
+        # Sort by real length to minimize padding inside each batch.
+        flat.sort(key=lambda item: min(len(item[2]["sequence"]), args.max_real_len))
     chunks = [flat[i : i + args.batch_size] for i in range(0, len(flat), args.batch_size)]
     print(f"[ext-eval] {len(flat)} unique prompt proteins -> {len(chunks)} batch(es)")
 
-    model = load_conditional_model(args.ckpt, device)
+    model = load_any_conditional_model(args.ckpt, device)
 
     recs = []
     aa_all: List[str] = []

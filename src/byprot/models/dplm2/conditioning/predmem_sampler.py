@@ -262,6 +262,8 @@ def forward_with_embeddings(
 ) -> Dict[str, torch.Tensor]:
     """Run ``model.net.esm.encoder`` + ``lm_head`` directly on precomputed embeds."""
     layer_adapters = getattr(model, "layer_adapters", None)
+    if layer_adapter_inputs is not None and hasattr(model, "_attach_type_ids"):
+        layer_adapter_inputs = model._attach_type_ids(layer_adapter_inputs, type_ids)
     encoder_outputs = model.net.esm.encoder(
         embedding_output,
         attention_mask=attention_bias,
