@@ -270,7 +270,14 @@ class ModalityIndicatorLQFusion(nn.Module):
         fused = self.fusion_encoder(full_seq, src_key_padding_mask=pad_mask)
         q_out = fused[:, -self.num_queries :, :]
         q_out = self.out_ln(q_out)
-        return self.out_proj(q_out)  # [B, K, c_s]
+        out = self.out_proj(q_out)  # [B, K, c_s]
+        # DDP safety (find_unused_parameters=False): keep missing_tokens in graph
+        # when all modalities are present in a micro-batch.
+        zero_touch = sum(
+            (p.sum() * 0.0 for p in self.missing_tokens.values()),
+            torch.tensor(0.0, device=out.device, dtype=out.dtype),
+        )
+        return out + zero_touch
 
 
 class CrossAttnBottleneckAdapter(nn.Module):
