@@ -21,7 +21,7 @@ project: "CondDPLM2_650m"
 name: "cond_dplm2_650m_cfpgen_scaled86k_meluxina"
 
 datamodule:
-  _target_: annotated_protein
+  _target_: annotated_protein_synced
   parquet_path: ${paths.data_dir}/cfpgen_dplm2_joined/joined_train_scaled_86k.parquet
   vocab_file: airkingbd/dplm2_650m
   max_tokens: 4000
