@@ -83,7 +83,9 @@ model:
       semantic_embeddings_path: null
     adapter:
       variant: cross_attn_lq
-      layer_indices: [22, 24, 26, 28, 30, 32]
+      # Tuned after job 5563712 (6 layers [22..32] + kl=0.05 was under-conditioned):
+      # cover full upper half (17 layers, 16..32), keeping bottom half (0..15) pristine.
+      layer_indices: [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
       c_s: 256
       c_attn: 128
       num_heads: 4
@@ -105,7 +107,7 @@ task:
     watch_t1_t2_loss: false
     cal_constant_loss: true
     weight: linear
-    kl_anchor_weight: 0.05
+    kl_anchor_weight: 0.01
     aux_func_weight: 0.1
   criterion:
     _target_: byprot.modules.cross_entropy.StructAARDMCrossEntropyLoss
@@ -130,7 +132,7 @@ task:
 
 train:
   seed: 42
-  lr: 3e-4
+  lr: 5e-4
   monitor: "val/loss"
   mode: "min"
   patience: 1000
