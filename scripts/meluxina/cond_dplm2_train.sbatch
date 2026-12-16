@@ -2,15 +2,15 @@
 #SBATCH --job-name=cond_dplm2
 #SBATCH --account=p201437
 #SBATCH --partition=gpu
-#SBATCH --qos=long
+#SBATCH --qos=default
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --gres=gpu:4
 #SBATCH --cpus-per-task=32
-# 100K steps at max_tokens 4000×4 GPUs may exceed 24h; qos=long allows up to
-# 6 days. Checkpoints land every 2000 steps, so an interrupted run is
-# resumable with: ++trainer.resume_from_checkpoint=<ckpt path>
-#SBATCH --time=3-00:00:00
+# 32h (qos=default allows up to 48h) fits two runs inside p201437's 76h monthly
+# GPU node-hour cap (~65K-70K steps; override with --time=2-00:00:00 for 100K).
+# Checkpoints land every 2000 steps + last.ckpt for seamless resume.
+#SBATCH --time=1-08:00:00
 #SBATCH --output=logs/slurm/cond_dplm2_%j.out
 #SBATCH --error=logs/slurm/cond_dplm2_%j.err
 #

@@ -2,12 +2,14 @@
 #SBATCH --job-name=cond_dplm2_abl
 #SBATCH --account=p201437
 #SBATCH --partition=gpu
-#SBATCH --qos=long
+#SBATCH --qos=default
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --gres=gpu:4
 #SBATCH --cpus-per-task=32
-#SBATCH --time=3-00:00:00
+# 32h fits two runs inside p201437's 68 remaining GPU node-hours (~65K-70K steps
+# per run; override with --time=2-00:00:00 for a single full 100K run).
+#SBATCH --time=1-08:00:00
 #SBATCH --output=logs/slurm/cond_dplm2_abl_%j.out
 #SBATCH --error=logs/slurm/cond_dplm2_abl_%j.err
 #
